@@ -32,7 +32,9 @@ export default [
       terser(),
       postcss(),
     ],
-    external: ["react", "react-dom"],
+    // Keep React (including react/jsx-runtime and react-dom/client) out of the bundle
+    // so consumers use their own single copy of React.
+    external: [/^react($|\/)/, /^react-dom($|\/)/],
   },
   {
     input: "src/index.ts",

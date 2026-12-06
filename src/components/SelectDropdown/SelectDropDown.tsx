@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { KeyboardEvent, useEffect, useRef, useState } from "react";
 import "./SelectDropDown.css";
 
 interface Option<T> {
@@ -17,6 +17,23 @@ const SelectDropDown = <T extends Object>({
 }: SelectDropDownProps<T>) => {
   const [isOpen, setIsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState<Option<T> | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  // Close when the user clicks anywhere outside the dropdown. A blur handler
+  // alone misses this when the list was opened from the (unfocusable) arrow.
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        containerRef.current &&
+        !containerRef.current.contains(event.target as Node)
+      ) {
+        setIsOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [isOpen]);
 
   const handleSelectOption = (id: string, value: T) => {
     const selected = { id, value };
@@ -29,14 +46,18 @@ const SelectDropDown = <T extends Object>({
     setIsOpen((prev) => !prev);
   };
 
-  const handleBlur = () => {
-    setIsOpen(false);
+  const handleKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Escape") setIsOpen(false);
   };
 
   const isEmpty = Object.keys(options).length === 0;
 
   return (
-    <div className="select-dropdown-container" onBlur={handleBlur}>
+    <div
+      className="select-dropdown-container"
+      ref={containerRef}
+      onBlur={() => setIsOpen(false)}
+    >
       <div className="select-dropdown-input-wrapper">
         <input
           type="text"
@@ -46,9 +67,11 @@ const SelectDropDown = <T extends Object>({
           }
           className="select-dropdown-input"
           onClick={handleToggleDropdown}
+          onKeyDown={handleKeyDown}
         />
         <div
           className={`arrow ${isOpen ? "open" : ""}`}
+          onMouseDown={(e) => e.preventDefault()}
           onClick={handleToggleDropdown}
         ></div>
       </div>

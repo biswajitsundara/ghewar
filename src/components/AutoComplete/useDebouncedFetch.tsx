@@ -1,21 +1,4 @@
-import { useState, useEffect } from "react";
-
-const debounce = (func: Function, delay: number) => {
-  let timeout: ReturnType<typeof setTimeout>;
-
-  // The debounced function that calls the provided function after the delay
-  const debouncedFunc = (...args: any[]) => {
-    clearTimeout(timeout);
-    timeout = setTimeout(() => func(...args), delay);
-  };
-
-  // Add a cancel method to clear the timeout
-  debouncedFunc.cancel = () => {
-    clearTimeout(timeout);
-  };
-
-  return debouncedFunc;
-};
+import { useState, useEffect, useRef } from "react";
 
 interface UseDebouncedFetchProps<T> {
   query: string;
@@ -32,35 +15,41 @@ export function useDebouncedFetch<T>({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Debounced function for fetching data
+  // Always call the latest fetchSuggestions, even when callers pass an
+  // inline function, without restarting the debounce on every render.
+  const fetchRef = useRef(fetchSuggestions);
+  fetchRef.current = fetchSuggestions;
+
   useEffect(() => {
     if (!query) {
       setResults([]);
+      setLoading(false);
+      setError(null);
       return;
     }
 
-    // Create the debounced fetch function
-    const debouncedFetch = debounce(async () => {
+    // Set to true when the query changes or the component unmounts, so a
+    // slow response for an older query can't overwrite newer results.
+    let cancelled = false;
+
+    const timeout = setTimeout(async () => {
       setLoading(true);
       setError(null);
       try {
-        const data = await fetchSuggestions(query);
-        setResults(data);
-      } catch (error) {
-        setError("Failed to fetch suggestions");
+        const data = await fetchRef.current(query);
+        if (!cancelled) setResults(data);
+      } catch {
+        if (!cancelled) setError("Failed to fetch suggestions");
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     }, debounceDelay);
 
-    // Call the debounced function when query changes
-    debouncedFetch();
-
-    // Cleanup function to clear timeout if the component unmounts or query changes
     return () => {
-      debouncedFetch.cancel();
+      cancelled = true;
+      clearTimeout(timeout);
     };
-  }, [query]);
+  }, [query, debounceDelay]);
 
   return { results, loading, error };
 }
