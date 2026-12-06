@@ -1,96 +1,115 @@
-import { useState, useEffect, useRef } from "react";
-import "./DatePicker.css"; 
+import React, { useState, useEffect, useRef } from "react";
+import "./DatePicker.css";
 
 type DatePickerProps = {
+  /** Called with the chosen date formatted as DD-MM-YYYY. */
   onDateSelect: (selectedDate: string) => void;
 };
 
 type CalendarDay = number | null;
 
+const pad = (n: number) => String(n).padStart(2, "0");
 
-const DatePicker = ({onDateSelect}: DatePickerProps) => {
+const formatDate = (date: Date): string =>
+  `${pad(date.getDate())}-${pad(date.getMonth() + 1)}-${date.getFullYear()}`;
 
-  const [selectedDate, setSelectedDate] = useState<string | null>(null); 
-  const [isCalendarOpen, setIsCalendarOpen] = useState<boolean>(false); 
-  const [currentMonth, setCurrentMonth] = useState<Date>(new Date()); 
+/** Parses DD-MM-YYYY (or D-M-YYYY). Returns null when the date is not real. */
+const parseDate = (text: string): Date | null => {
+  const match = /^(\d{1,2})-(\d{1,2})-(\d{4})$/.exec(text.trim());
+  if (!match) return null;
+  const [day, month, year] = match.slice(1).map(Number);
+  const date = new Date(year, month - 1, day);
+  if (
+    date.getFullYear() !== year ||
+    date.getMonth() !== month - 1 ||
+    date.getDate() !== day
+  ) {
+    return null;
+  }
+  return date;
+};
+
+const isSameDay = (a: Date, b: Date) =>
+  a.getFullYear() === b.getFullYear() &&
+  a.getMonth() === b.getMonth() &&
+  a.getDate() === b.getDate();
+
+const DatePicker = ({ onDateSelect }: DatePickerProps) => {
+  const [inputValue, setInputValue] = useState<string>("");
+  const [selectedDate, setSelectedDate] = useState<Date | null>(null);
+  const [isCalendarOpen, setIsCalendarOpen] = useState<boolean>(false);
+  const [currentMonth, setCurrentMonth] = useState<Date>(new Date());
   const calendarRef = useRef<HTMLDivElement | null>(null);
-  
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
-      if (calendarRef.current && !calendarRef.current.contains(event.target as Node)) {
-        setIsCalendarOpen(false); 
+      if (
+        calendarRef.current &&
+        !calendarRef.current.contains(event.target as Node)
+      ) {
+        setIsCalendarOpen(false);
       }
     };
 
     document.addEventListener("mousedown", handleClickOutside);
-
     return () => {
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, []);
 
-
-  // Update selected date when clicked on calendar icon
+  // Show the month of the selected date when it changes.
   useEffect(() => {
     if (selectedDate) {
-      const [date, month, year] = selectedDate.split("-").map(Number);
-      setCurrentMonth(new Date(year, month - 1)); // Set month correctly (0-based index)
+      setCurrentMonth(
+        new Date(selectedDate.getFullYear(), selectedDate.getMonth(), 1)
+      );
     }
   }, [selectedDate]);
 
-
-
+  // Typed input: only report a date once it is a complete, valid DD-MM-YYYY.
   const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>): void => {
-    setSelectedDate(e.target.value);
-    onDateSelect(e.target.value);
+    const text = e.target.value;
+    setInputValue(text);
+    const parsed = parseDate(text);
+    if (parsed) {
+      setSelectedDate(parsed);
+      onDateSelect(formatDate(parsed));
+    }
   };
 
-  // Handle selecting a date from the calendar
-  const handleDateSelect = (date: string): void => {
-    const [year, month, day] = date.split("-");
-    const formattedMonth = month.padStart(2, "0");
-    const formattedDay = day.padStart(2, "0");
-    const formattedDate = `${formattedDay}-${formattedMonth}-${year}`
-    setSelectedDate(formattedDate);
-    onDateSelect(formattedDate);
-    setIsCalendarOpen(false); 
+  const handleDateSelect = (date: Date): void => {
+    const formatted = formatDate(date);
+    setSelectedDate(date);
+    setInputValue(formatted);
+    onDateSelect(formatted);
+    setIsCalendarOpen(false);
   };
-
-
 
   const goToPreviousMonth = (): void => {
-    const prevMonth = new Date(
-      currentMonth.getFullYear(),
-      currentMonth.getMonth() - 1,
-      1
+    setCurrentMonth(
+      new Date(currentMonth.getFullYear(), currentMonth.getMonth() - 1, 1)
     );
-    setCurrentMonth(prevMonth);
   };
-
 
   const goToNextMonth = (): void => {
-    const nextMonth = new Date(
-      currentMonth.getFullYear(),
-      currentMonth.getMonth() + 1,
-      1
+    setCurrentMonth(
+      new Date(currentMonth.getFullYear(), currentMonth.getMonth() + 1, 1)
     );
-    setCurrentMonth(nextMonth);
   };
 
-
-  // Render the current calendar popup
-  const renderCalendar = (): JSX.Element => {
+  const renderCalendar = (): React.JSX.Element => {
     const year = currentMonth.getFullYear();
     const month = currentMonth.getMonth();
+    const today = new Date();
 
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const firstDayOfMonth = new Date(year, month, 1).getDay();
 
-    let calendarDays: CalendarDay[][] = [];
+    const calendarDays: CalendarDay[][] = [];
     let day = 1;
 
     for (let i = 0; i < 6; i++) {
-      let week: CalendarDay[] = [];
+      const week: CalendarDay[] = [];
       for (let j = 0; j < 7; j++) {
         if (i === 0 && j < firstDayOfMonth) {
           week.push(null); // Empty day slots before the 1st day of the month
@@ -105,17 +124,32 @@ const DatePicker = ({onDateSelect}: DatePickerProps) => {
       if (day > daysInMonth) break;
     }
 
+    const dayClassName = (d: CalendarDay): string => {
+      if (!d) return "empty";
+      const date = new Date(year, month, d);
+      const classes: string[] = [];
+      if (isSameDay(date, today)) classes.push("today");
+      if (selectedDate && isSameDay(date, selectedDate)) classes.push("selected");
+      return classes.join(" ");
+    };
+
     return (
       <div className="calendar-popup">
         <div className="calendar-header">
-          <button onClick={goToPreviousMonth}>
+          <button
+            type="button"
+            onClick={goToPreviousMonth}
+            aria-label="Previous month"
+          >
             <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
               <path d="M14 18l1.41-1.41L10.83 12l4.58-4.59L14 6l-6 6z"></path>
             </svg>
           </button>
 
-          <span>{`${currentMonth.toLocaleString("default", { month: "long" })} ${year}`}</span>
-          <button onClick={goToNextMonth}>
+          <span>{`${currentMonth.toLocaleString("default", {
+            month: "long",
+          })} ${year}`}</span>
+          <button type="button" onClick={goToNextMonth} aria-label="Next month">
             <svg viewBox="0 0 24 24" focusable="false" aria-hidden="true">
               <path d="M10 6L8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z"></path>
             </svg>
@@ -136,20 +170,15 @@ const DatePicker = ({onDateSelect}: DatePickerProps) => {
           <tbody>
             {calendarDays.map((week, index) => (
               <tr key={index}>
-                {week.map((day, dayIndex) => (
+                {week.map((d, dayIndex) => (
                   <td
                     key={dayIndex}
-                    className={`
-                      ${day ? "" : "empty"} 
-                      ${(day === new Date().getDate() && currentMonth.getMonth() === new Date().getMonth() && currentMonth.getFullYear() === new Date().getFullYear()) || 
-                       (day === Number(selectedDate?.split("-")[0]) && currentMonth.getMonth() === Number(selectedDate?.split("-")[1]) - 1) 
-                        ? "selected" : ""}
-                    `}
+                    className={dayClassName(d)}
                     onClick={() =>
-                      day && handleDateSelect(`${year}-${month + 1}-${day}`)
+                      d && handleDateSelect(new Date(year, month, d))
                     }
                   >
-                    {day}
+                    {d}
                   </td>
                 ))}
               </tr>
@@ -164,15 +193,17 @@ const DatePicker = ({onDateSelect}: DatePickerProps) => {
     <div className="date-picker" ref={calendarRef}>
       <input
         type="text"
-        value={selectedDate || ""}
+        value={inputValue}
         onChange={handleDateChange}
-        onClick={() => setIsCalendarOpen(!isCalendarOpen)} 
+        onClick={() => setIsCalendarOpen(!isCalendarOpen)}
         className="calendar-input"
-        placeholder="Select Date"
+        placeholder="DD-MM-YYYY"
       />
       <button
+        type="button"
         className="calendar-icon"
-        onClick={() => setIsCalendarOpen(!isCalendarOpen)} // Toggle calendar on icon click
+        aria-label="Open calendar"
+        onClick={() => setIsCalendarOpen(!isCalendarOpen)}
       >
         <svg
           viewBox="0 0 24 24"

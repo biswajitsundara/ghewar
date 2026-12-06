@@ -117,3 +117,7 @@ button.calendar-icon {
 .calendar-popup td.selected:hover {
   background-color: #2f2d2c;
 }
+
+.calendar-popup td.today {
+  box-shadow: inset 0 0 0 1px #4c4c47;
+}

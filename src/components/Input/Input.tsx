@@ -1,4 +1,4 @@
-import React, { ChangeEvent, useState } from "react";
+import React, { ChangeEvent, FocusEvent, useId, useState } from "react";
 import "./Input.css";
 
 interface Validator {
@@ -8,7 +8,7 @@ interface Validator {
   numeric?: boolean;
 }
 
-interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
+export interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   placeholder?: string;
   required?: boolean;
   label?: string;
@@ -17,100 +17,121 @@ interface InputProps extends React.InputHTMLAttributes<HTMLInputElement> {
   onValidityChange?: (isValid: boolean) => void;
 }
 
+const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
+
+const getValidationError = (
+  value: string,
+  validator: Validator,
+  required?: boolean
+): string => {
+  if (required && value.trim() === "") return "This field is required.";
+  if (value === "") return "";
+  if (validator.minLength && value.length < validator.minLength) {
+    return `Minimum ${validator.minLength} characters required`;
+  }
+  if (validator.maxLength && value.length > validator.maxLength) {
+    return `Maximum ${validator.maxLength} characters allowed`;
+  }
+  if (validator.email && !emailRegex.test(value)) {
+    return "Invalid email address";
+  }
+  if (validator.numeric && !/^\d+$/.test(value)) {
+    return "Only numeric values are allowed";
+  }
+  return "";
+};
+
 const Input = ({
   label,
   onChange,
+  onBlur,
+  onFocus,
   placeholder,
   validator = {},
   floatinglabel,
   onValidityChange,
+  value: valueProp,
+  defaultValue,
+  className,
+  id: idProp,
   ...props
 }: InputProps) => {
-  const [isValid, setIsValid] = useState<boolean>(true);
-  const [value, setValue] = useState<string>("");
+  const generatedId = useId();
+  const id = idProp ?? generatedId;
+  const errorId = `${id}-error`;
+
+  const isControlled = valueProp !== undefined;
+  const [internalValue, setInternalValue] = useState<string>(
+    defaultValue !== undefined ? String(defaultValue) : ""
+  );
+  const value = isControlled ? String(valueProp ?? "") : internalValue;
+
   const [error, setError] = useState<string>("");
   const [isFocused, setIsFocused] = useState(false);
+  const isValid = error === "";
 
-  const handleFocus = () => setIsFocused(true);
+  const shouldValidate = Object.keys(validator).length > 0 || props.required;
 
-  const validateField = () => {
-    if (Object.keys(validator).length > 0 || props.required) {
-      let isValid = true;
-      let errorMessage = "";
-
-      // Check for minimum length if applicable
-      if (validator.minLength && value.length < validator.minLength) {
-        isValid = false;
-        errorMessage = `Minimum ${validator.minLength} characters required`;
-      }
-
-      if (validator.maxLength && value.length > validator.maxLength) {
-        isValid = false;
-        errorMessage = `Maximum ${validator.maxLength} characters allowed`;
-      }
-
-      // Check for email format if applicable
-      const emailRegex = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
-      if (validator.email && !emailRegex.test(value)) {
-        isValid = false;
-        errorMessage = `Invalid email address`;
-      }
-
-      if (validator.numeric && !/^\d+$/.test(value)) {
-        isValid = false;
-        errorMessage = `Only numeric values are allowed`;
-      }
-
-      // Check if the field is required and not empty
-      if (props.required && value.trim() === "") {
-        isValid = false;
-        errorMessage = `This field is required.`;
-      }
-
-      // Set the final state after all validations
-      setIsValid(isValid);
-      setError(errorMessage);
-
-      if (onValidityChange) {
-        onValidityChange(isValid);
-      }
-    }
+  const validateField = (currentValue: string) => {
+    if (!shouldValidate) return;
+    const message = getValidationError(currentValue, validator, props.required);
+    setError(message);
+    onValidityChange?.(message === "");
   };
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
     const newValue = e.target.value;
-    setValue(newValue);
-    if (onChange) onChange(e);
-    validateField();
+    if (!isControlled) setInternalValue(newValue);
+    onChange?.(e);
+    validateField(newValue);
   };
 
-  const handleBlur = () => {
-    validateField();
-    setIsFocused(value.length > 0); //if the input has atleast one character
+  const handleFocus = (e: FocusEvent<HTMLInputElement>) => {
+    setIsFocused(true);
+    onFocus?.(e);
   };
+
+  const handleBlur = (e: FocusEvent<HTMLInputElement>) => {
+    validateField(value);
+    setIsFocused(false);
+    onBlur?.(e);
+  };
+
+  const inputClassName = ["input-field", !isValid ? "invalid" : "", className]
+    .filter(Boolean)
+    .join(" ");
 
   return (
     <div className="input-wrapper">
       <div className={`input-wrapper ${isFocused || value ? "focused" : ""}`}>
-        {label && !floatinglabel && <label htmlFor={props.id}>{label}</label>}
+        {label && !floatinglabel && <label htmlFor={id}>{label}</label>}
         <input
           name={label}
-          id={props.id}
           type="text"
+          {...props}
+          id={id}
           placeholder={floatinglabel ? "" : placeholder}
           value={value}
           onChange={handleChange}
           onBlur={handleBlur}
           onFocus={handleFocus}
-          {...props}
-          className={`input-field ${!isValid ? "invalid" : ""}`}
+          aria-invalid={!isValid || undefined}
+          aria-describedby={error ? errorId : props["aria-describedby"]}
+          className={inputClassName}
         />
         {floatinglabel && (
-          <label className={`floating-label ${!isValid ? "invalid" : ""}`}>
-            {label} <sup>*</sup>
+          <label
+            htmlFor={id}
+            className={`floating-label ${!isValid ? "invalid" : ""}`}
+          >
+            {label} {props.required && <sup>*</sup>}
           </label>
         )}
-        {error && <div className="error-text">{error}</div>}
+        {error && (
+          <div id={errorId} className="error-text" role="alert">
+            {error}
+          </div>
+        )}
       </div>
     </div>
   );

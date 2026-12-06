@@ -1,24 +1,28 @@
+import React from "react";
 import "./Button.css";
 
-interface ButtonProps extends React.HTMLAttributes<HTMLButtonElement> {
-  variant?: 'primary' | 'secondary' | 'destructive' | 'outline',
-  size?: 'xs'| 'sm' | 'md' | 'lg' | 'full'
+export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: "primary" | "secondary" | "destructive" | "outline";
+  size?: "xs" | "sm" | "md" | "lg" | "full";
   children?: React.ReactNode;
 }
 
-const Button = ({ variant = 'primary', size = 'md', children, ...props }: ButtonProps) => {
-  return (
-    <div>
-      <button {...props} className={`btn btn-${variant} btn-${size}`}>
-        {children}
-      </button>
-    </div>
-  );
-};
+const Button = ({
+  variant = "primary",
+  size = "md",
+  className,
+  children,
+  ...props
+}: ButtonProps) => {
+  const classes = ["btn", `btn-${variant}`, `btn-${size}`, className]
+    .filter(Boolean)
+    .join(" ");
 
-Button.defaultProps = {
-  variant: 'primary',
-  size: 'md',
+  return (
+    <button {...props} className={classes}>
+      {children}
+    </button>
+  );
 };
 
 export default Button;
